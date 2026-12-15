@@ -87,6 +87,29 @@ impl Provider for RustProvider {
                 .map(String::from),
         );
 
+        // A crate that links the system OpenSSL (openssl-sys, through reqwest's
+        // default TLS or native-tls) fails its build script without the
+        // headers, and the binary fails to start without the library.
+        let (build_packages, runtime_packages) = match ctx.app.read_file_opt("Cargo.lock")? {
+            Some(lock) => crate::native::required_packages(&lock, crate::native::RUST_LOCKED),
+            None => crate::native::required_packages(
+                &ctx.app.read_file("Cargo.toml")?,
+                crate::native::RUST_MANIFEST,
+            ),
+        };
+        if !build_packages.is_empty() || !runtime_packages.is_empty() {
+            ctx.add_metadata(
+                "systemPackages",
+                format!(
+                    "build: [{}], runtime: [{}]",
+                    build_packages.join(" "),
+                    runtime_packages.join(" ")
+                ),
+            );
+        }
+        ctx.build_apt_packages.extend(build_packages);
+        ctx.deploy_apt_packages.extend(runtime_packages);
+
         let manifest: CargoManifest = ctx.app.read_toml("Cargo.toml")?;
         let binary = binary_name(ctx.app, &manifest)?;
         ctx.add_metadata("binary", &binary);
@@ -243,6 +266,79 @@ mod tests {
             "{}",
             packages.commands[0].display_name()
         );
+    }
+
+    /// The apt commands of the packages (build) and runtime steps.
+    fn apt_commands(analysis: &autopack_core::Analysis) -> (String, String) {
+        let first = |step: &str| {
+            analysis
+                .plan
+                .step(step)
+                .unwrap_or_else(|| panic!("no {step} step"))
+                .commands[0]
+                .display_name()
+        };
+        (first("packages"), first("runtime"))
+    }
+
+    /// gotempsh/temps#2481: openssl-sys needs OpenSSL's headers to build and
+    /// its library to run. `Cargo.lock` names it wherever it is in the graph.
+    #[test]
+    fn openssl_sys_in_the_lock_brings_openssl_at_both_stages() {
+        let (_dir, app) = write_app(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"api\"\n\n[dependencies]\nhttp-client = \"1\"\n",
+            ),
+            (
+                "Cargo.lock",
+                "[[package]]\nname = \"openssl-sys\"\nversion = \"0.9.104\"\n",
+            ),
+            ("src/main.rs", "fn main() {}"),
+        ]);
+        let analysis = plan_for(&app);
+        let (build, runtime) = apt_commands(&analysis);
+        assert!(build.contains("libssl-dev"), "{build}");
+        assert!(runtime.contains("libssl3t64|libssl3"), "{runtime}");
+        assert!(!runtime.contains("libssl-dev"), "{runtime}");
+    }
+
+    /// Without a lock only direct dependencies are known: reqwest reaches
+    /// openssl-sys through its default native-tls backend.
+    #[test]
+    fn reqwest_without_a_lock_brings_openssl() {
+        let (_dir, app) = write_app(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"api\"\n\n[dependencies]\nreqwest = { version = \"0.12\", features = [\"json\"] }\n",
+            ),
+            ("src/main.rs", "fn main() {}"),
+        ]);
+        let analysis = plan_for(&app);
+        let (build, runtime) = apt_commands(&analysis);
+        assert!(build.contains("libssl-dev"), "{build}");
+        assert!(runtime.contains("libssl3"), "{runtime}");
+    }
+
+    /// A lock is the whole graph: reqwest built with rustls alone has no
+    /// openssl-sys in it, and gets no OpenSSL.
+    #[test]
+    fn a_lock_without_openssl_sys_brings_no_openssl() {
+        let (_dir, app) = write_app(&[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"api\"\n\n[dependencies]\nreqwest = { version = \"0.12\", default-features = false, features = [\"rustls-tls\"] }\n",
+            ),
+            (
+                "Cargo.lock",
+                "[[package]]\nname = \"reqwest\"\nversion = \"0.12.9\"\n\n[[package]]\nname = \"rustls\"\nversion = \"0.23.0\"\n",
+            ),
+            ("src/main.rs", "fn main() {}"),
+        ]);
+        let analysis = plan_for(&app);
+        let (build, runtime) = apt_commands(&analysis);
+        assert!(!build.contains("libssl"), "{build}");
+        assert!(!runtime.contains("libssl"), "{runtime}");
     }
 
     #[test]

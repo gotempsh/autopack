@@ -32,6 +32,7 @@ bundler run".
 | `gleam-cli` | `gleam` | — | CLI: prints and exits 0 |
 | `go-api` | `go` | 3000 | static binary, no toolchain in the runtime image |
 | `rust-api` | `rust` | 3000 | static binary, no toolchain in the runtime image |
+| `rust-openssl` | `rust` | 3000 | links the system OpenSSL — proves `libssl-dev` builds it and `libssl3` reaches the runtime image |
 | `haskell-api` | `haskell` | 3000 | Cabal build, binary-only runtime image |
 | `cpp-cmake` | `cpp` | 3000 | CMake build |
 | `procfile-app` | `procfile` | 3000 | no build; `deployAptPackages` in `autopack.json` |

@@ -90,6 +90,7 @@ jobs:
           - { example: gleam-cli }
           - { example: go-api }
           - { example: rust-api }
+          - { example: rust-openssl }
           - { example: lunatic-app }
           - { example: haskell-api }
           - { example: swift-server }

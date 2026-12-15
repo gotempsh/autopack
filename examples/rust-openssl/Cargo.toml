@@ -1,0 +1,9 @@
+[package]
+name = "rust-openssl"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+# Links the system OpenSSL through openssl-sys, like reqwest's default
+# native-tls backend does.
+openssl = "0.10"

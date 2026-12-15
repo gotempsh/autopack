@@ -182,6 +182,56 @@ pub const RUBY: &[NativeDependency] = &[
     },
 ];
 
+/// OpenSSL's headers to build `openssl-sys`, and its library to run the
+/// binary, which links it dynamically. Debian 13 renamed the library package.
+const OPENSSL_BUILD: &[&str] = &["libssl-dev"];
+const OPENSSL_RUNTIME: &[&str] = &["libssl3t64|libssl3"];
+
+/// Rust crates that link the system OpenSSL, matched against `Cargo.lock`,
+/// which lists the whole dependency graph: only `openssl-sys` itself does.
+pub const RUST_LOCKED: &[NativeDependency] = &[NativeDependency {
+    package: "openssl-sys",
+    build: OPENSSL_BUILD,
+    runtime: OPENSSL_RUNTIME,
+}];
+
+/// The same, matched against `Cargo.toml` when there is no lock, which names
+/// only direct dependencies: the crates that reach `openssl-sys` by default.
+/// reqwest does through its default `native-tls` backend; one built with
+/// rustls alone costs only the unused packages.
+pub const RUST_MANIFEST: &[NativeDependency] = &[
+    NativeDependency {
+        package: "openssl-sys",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+    NativeDependency {
+        package: "openssl",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+    NativeDependency {
+        package: "native-tls",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+    NativeDependency {
+        package: "tokio-native-tls",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+    NativeDependency {
+        package: "hyper-tls",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+    NativeDependency {
+        package: "reqwest",
+        build: OPENSSL_BUILD,
+        runtime: OPENSSL_RUNTIME,
+    },
+];
+
 /// The build and runtime packages needed for everything `manifest` declares.
 ///
 /// `manifest` is the raw text of the dependency files. Matching on text rather

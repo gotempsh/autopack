@@ -55,6 +55,7 @@ SPECS=(
   "gleam-cli::mise"
   "go-api:3000:mise,go,gcc,cc"
   "rust-api:3000:mise,cargo,rustc,cc"
+  "rust-openssl:3000:mise,cargo,rustc,cc"
   "lunatic-app:3000:mise,cargo,rustc"
   "haskell-api:3000:mise,ghc,cabal,stack"
   "swift-server:3000:mise,swiftc"

@@ -37,6 +37,7 @@ ALL_EXAMPLES=(
   "gleam-cli:"
   "go-api:3000"
   "rust-api:3000"
+  "rust-openssl:3000"
   "haskell-api:3000"
   "cpp-cmake:3000"
   "procfile-app:3000"

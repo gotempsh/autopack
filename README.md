@@ -605,6 +605,7 @@ autopack maps a declared dependency to both halves:
 | `canvas` (Node) | Cairo/Pango/JPEG `-dev` | `libcairo2`, `libpango-1.0-0`, … |
 | `puppeteer` (Node) | — | the Chromium library closure |
 | `node-gyp`, `bcrypt`, `better-sqlite3` | `build-essential`, `python3` | — |
+| `openssl-sys` in `Cargo.lock` (Rust); without a lock, `openssl`, `native-tls` or `reqwest` in `Cargo.toml` | `libssl-dev` | `libssl3` |
 
 Matching is on whole dependency names, so `psycopg2-binary` — which bundles its
 own libpq — correctly pulls nothing.

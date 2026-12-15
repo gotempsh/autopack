@@ -35,6 +35,7 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("gleam-cli", "gleam", "erlang-shipment/entrypoint.sh"),
     ("go-api", "go", "/app/bin/app"),
     ("rust-api", "rust", "/app/bin/app"),
+    ("rust-openssl", "rust", "/app/bin/app"),
     ("lunatic-app", "lunatic", "lunatic run"),
     ("haskell-api", "haskell", "/app/bin/haskell-api"),
     ("swift-server", "swift", "/app/bin/app"),
