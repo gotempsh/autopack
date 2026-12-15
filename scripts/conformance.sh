@@ -245,7 +245,11 @@ for spec in "${selected[@]}"; do
            -o -name '*.cs' -o -name '*.cpp' -o -name '*.hs' -o -name '*.html' \) \
         ! -path '*/node_modules/*' 2>/dev/null | head -1)
 
-  if [ -z "${src}" ] || ! "${AUTOPACK}" dockerfile "examples/${example}" -o "${WORK}/Dockerfile" 2>/dev/null; then
+  # The rebuild declares the same secret as the first build: a step that
+  # mounts every secret has a different RUN line without it, and that, not
+  # the source edit, would miss the cache.
+  if [ -z "${src}" ] || ! "${AUTOPACK}" dockerfile "examples/${example}" \
+        --secret AUTOPACK_TEST_SECRET -o "${WORK}/Dockerfile" 2>/dev/null; then
     skip "source edit reuses the install layer" "no source file found"
   elif ! grep -q '^# ---- install ----' "${WORK}/Dockerfile"; then
     skip "source edit reuses the install layer" "provider has no separate install step"
@@ -253,7 +257,9 @@ for spec in "${selected[@]}"; do
     # A blank line changes the content hash (which is what Docker keys on)
     # while staying valid in every language.
     printf '\n' >>"${src}"
-    docker buildx build --file "${WORK}/Dockerfile" --progress=plain \
+    AUTOPACK_TEST_SECRET="${SECRET_SENTINEL}" docker buildx build \
+      --file "${WORK}/Dockerfile" --progress=plain \
+      --secret id=AUTOPACK_TEST_SECRET,env=AUTOPACK_TEST_SECRET \
       -t "${tag}-recache" "examples/${example}" >"${WORK}/rebuild.log" 2>&1
     build_status=$?
     # Undo the edit whatever happened, so the tree is never left dirty.
