@@ -79,13 +79,7 @@ impl Provider for LunaticProvider {
         // The runtime binary is built from source rather than downloaded:
         // upstream publishes only `lunatic-linux-amd64`, so a release tarball
         // cannot run on arm64 at all. Cargo is already in this stage.
-        step.add_command(Command::shell(format!(
-            // Deliberately not `--locked`: lunatic-runtime 0.13.2 ships a 2023
-            // lockfile pinning a `time` release that no longer compiles on
-            // current Rust (E0282 in its Box inference). Letting cargo
-            // re-resolve is what makes it build at all.
-            "cargo install lunatic-runtime --version {version} --root /app/lunatic"
-        )));
+        step.add_command(Command::shell(install_runtime_command(&version)));
 
         // The runtime image needs the lunatic binary but no Rust toolchain.
         ctx.set_runtime_includes_runtimes(false);
@@ -101,6 +95,24 @@ impl Provider for LunaticProvider {
         ctx.set_start_command(start);
         Ok(())
     }
+}
+
+/// The Rust the lunatic runtime is built with. lunatic-runtime 0.13.2 and the
+/// 2023 lockfile it ships no longer compile on current Rust: its pinned
+/// `time` fails type inference (E0282, from Rust 1.80), and moving `time`
+/// forward pulls a `serde` under which `lunatic-distributed` fails on the
+/// never type. The runtime is a build tool here, so it is built with a Rust
+/// from its own era, from exactly its lockfile, and only its binary reaches
+/// the image.
+const RUNTIME_RUST: &str = "1.77.2";
+
+/// Build the lunatic runtime `version` from source into `/app/lunatic`, with
+/// [`RUNTIME_RUST`] and the lockfile the crate ships (`--locked`).
+fn install_runtime_command(version: &str) -> String {
+    format!(
+        "rustup toolchain install {RUNTIME_RUST} --profile minimal && \
+         cargo +{RUNTIME_RUST} install lunatic-runtime --version {version} --locked --root /app/lunatic"
+    )
 }
 
 #[cfg(test)]
@@ -120,6 +132,23 @@ mod tests {
         assert_eq!(
             analysis.plan.deploy.start_command.as_deref(),
             Some("lunatic run /app/bin/app.wasm")
+        );
+    }
+
+    /// The runtime is built with a Rust of its own era from the lockfile it
+    /// ships: current Rust cannot compile that lockfile.
+    #[test]
+    fn the_runtime_is_built_with_its_own_rust_and_lockfile() {
+        let command = super::install_runtime_command("0.13.2");
+        assert!(
+            command.contains("rustup toolchain install 1.77.2 --profile minimal"),
+            "{command}"
+        );
+        assert!(
+            command.contains(
+                "cargo +1.77.2 install lunatic-runtime --version 0.13.2 --locked --root /app/lunatic"
+            ),
+            "{command}"
         );
     }
 
