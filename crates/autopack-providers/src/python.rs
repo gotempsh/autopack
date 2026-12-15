@@ -44,6 +44,13 @@ const VENV: &str = "/app/.venv";
 /// The virtualenv's executable directory, prepended to `PATH`.
 const VENV_BIN: &str = "/app/.venv/bin";
 
+/// Virtualenv Poetry itself is installed into: outside `/app`, so it is a
+/// build tool only and never reaches the runtime image.
+const POETRY_VENV: &str = "/opt/poetry";
+
+/// The Poetry executable inside [`POETRY_VENV`].
+const POETRY: &str = "/opt/poetry/bin/poetry";
+
 /// Builds Python applications.
 pub struct PythonProvider;
 
@@ -84,9 +91,13 @@ impl Installer {
     fn mise_tool(self) -> Option<&'static str> {
         match self {
             Self::Uv => Some("uv"),
-            Self::Poetry => Some("poetry"),
+            // mise's Poetry plugin runs the official installer with `python3`,
+            // in an environment of its own that has no Python on its `PATH`,
+            // even when mise installed Python first. Installing the two
+            // together fails with `python3: command not found`. Poetry is
+            // installed with Python's own pip instead (`bootstrap_commands`).
             // pipenv has no mise core plugin; it is installed with pip below.
-            Self::Pipenv | Self::Pip => None,
+            Self::Poetry | Self::Pipenv | Self::Pip => None,
         }
     }
 
@@ -96,10 +107,17 @@ impl Installer {
     /// not, and installing into the interpreter's own site-packages puts the
     /// dependencies under `/mise` — a directory the runtime image takes from
     /// the packages step, so they would silently not be in the final image.
+    ///
+    /// Poetry gets a virtualenv of its own, as its documentation asks, so its
+    /// dependencies never mix with the app's.
     fn bootstrap_commands(self) -> Vec<String> {
         match self {
             Self::Pip => vec![format!("python -m venv {VENV}")],
-            Self::Uv | Self::Poetry | Self::Pipenv => Vec::new(),
+            Self::Poetry => vec![
+                format!("python -m venv {POETRY_VENV}"),
+                format!("{POETRY_VENV}/bin/pip install poetry"),
+            ],
+            Self::Uv | Self::Pipenv => Vec::new(),
         }
     }
 
@@ -124,8 +142,8 @@ impl Installer {
                 vec![format!("uv sync{frozen} --no-dev --no-install-project")]
             }
             Self::Poetry => vec![
-                "poetry config virtualenvs.in-project true".to_string(),
-                "poetry install --no-root --only main".to_string(),
+                format!("{POETRY} config virtualenvs.in-project true"),
+                format!("{POETRY} install --no-root --only main"),
             ],
             Self::Pipenv => vec![
                 "pip install --no-cache-dir pipenv".to_string(),
@@ -758,6 +776,52 @@ mod tests {
             analysis.plan.deploy.start_command.as_deref(),
             Some("python main.py")
         );
+    }
+
+    /// gotempsh/temps#2480: mise's Poetry plugin cannot see Python while it
+    /// installs, so Poetry must not be a mise tool. It is installed with the
+    /// mise Python into a virtualenv of its own before it runs.
+    #[test]
+    fn poetry_is_installed_with_python_not_with_mise() {
+        let (_dir, app) = write_app(&[
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"api\"\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\n",
+            ),
+            ("main.py", "print('hi')"),
+        ]);
+        let analysis = plan_for(&app);
+
+        let packages = analysis
+            .plan
+            .step(steps::PACKAGES)
+            .expect("Python must have a packages step");
+        let mise_toml = packages
+            .assets
+            .values()
+            .find(|asset| asset.contains("[tools]"))
+            .expect("the packages step must carry mise.toml");
+        assert!(mise_toml.contains("python = "), "{mise_toml}");
+        assert!(!mise_toml.contains("poetry"), "{mise_toml}");
+
+        let install: Vec<String> = analysis
+            .plan
+            .step(steps::INSTALL)
+            .expect("Python must have an install step")
+            .commands
+            .iter()
+            .map(|command| command.display_name())
+            .collect();
+        let position = |needle: &str| {
+            install
+                .iter()
+                .position(|command| command.contains(needle))
+                .unwrap_or_else(|| panic!("no `{needle}` in {install:?}"))
+        };
+        let venv = position("python -m venv /opt/poetry");
+        let pip = position("/opt/poetry/bin/pip install poetry");
+        let poetry = position("/opt/poetry/bin/poetry install --no-root --only main");
+        assert!(venv < pip && pip < poetry, "{install:?}");
     }
 
     #[test]

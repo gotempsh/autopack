@@ -19,6 +19,7 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("deno-api", "deno", "deno task start"),
     ("python-flask", "python", "gunicorn app:app"),
     ("python-native", "python", "gunicorn app:app"),
+    ("python-poetry", "python", "gunicorn app:app"),
     ("ruby-rack", "ruby", "rackup"),
     ("ruby-native", "ruby", "rackup"),
     ("rails-app", "ruby", "rails server"),

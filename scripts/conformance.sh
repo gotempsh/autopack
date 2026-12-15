@@ -38,6 +38,7 @@ SPECS=(
   "bun-server:3000:"
   "deno-api:3000:"
   "python-flask:8000:"
+  "python-poetry:8000:poetry"
   "python-native:8000:"
   "ruby-rack:3000:"
   "ruby-native:3000:"

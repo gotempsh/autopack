@@ -25,6 +25,7 @@ ALL_EXAMPLES=(
   "bun-server:3000"
   "deno-api:3000"
   "python-flask:8000"
+  "python-poetry:8000"
   "ruby-rack:3000"
   "rails-app:3000"
   "php-app:3000"
