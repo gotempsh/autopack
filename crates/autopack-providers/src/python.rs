@@ -51,6 +51,18 @@ const POETRY_VENV: &str = "/opt/poetry";
 /// The Poetry executable inside [`POETRY_VENV`].
 const POETRY: &str = "/opt/poetry/bin/poetry";
 
+/// Where `poetry` is linked so build commands can run it by name. Only the
+/// one executable: putting `/opt/poetry/bin` on `PATH` would also put
+/// Poetry's own `python` and `pip` ahead of the system ones, and in front of
+/// the app's whenever an install override drops the virtualenv from `PATH`.
+const POETRY_LINK: &str = "/usr/local/bin/poetry";
+
+/// The step that installs Poetry. It is its own step, and the base of the
+/// install step, so that replacing the install commands
+/// (`AUTOPACK_INSTALL_CMD`, `steps.install.commands`) keeps Poetry; the
+/// runtime image is built from the packages step and never contains it.
+const POETRY_STEP: &str = "poetry";
+
 /// Builds Python applications.
 pub struct PythonProvider;
 
@@ -95,7 +107,7 @@ impl Installer {
             // in an environment of its own that has no Python on its `PATH`,
             // even when mise installed Python first. Installing the two
             // together fails with `python3: command not found`. Poetry is
-            // installed with Python's own pip instead (`bootstrap_commands`).
+            // installed with Python's own pip instead, in [`POETRY_STEP`].
             // pipenv has no mise core plugin; it is installed with pip below.
             Self::Poetry | Self::Pipenv | Self::Pip => None,
         }
@@ -108,16 +120,10 @@ impl Installer {
     /// dependencies under `/mise` — a directory the runtime image takes from
     /// the packages step, so they would silently not be in the final image.
     ///
-    /// Poetry gets a virtualenv of its own, as its documentation asks, so its
-    /// dependencies never mix with the app's.
     fn bootstrap_commands(self) -> Vec<String> {
         match self {
             Self::Pip => vec![format!("python -m venv {VENV}")],
-            Self::Poetry => vec![
-                format!("python -m venv {POETRY_VENV}"),
-                format!("{POETRY_VENV}/bin/pip install poetry"),
-            ],
-            Self::Uv | Self::Pipenv => Vec::new(),
+            Self::Uv | Self::Poetry | Self::Pipenv => Vec::new(),
         }
     }
 
@@ -308,7 +314,26 @@ impl PythonProvider {
 
         let bootstrap = installer.bootstrap_commands();
 
+        if installer == Installer::Poetry {
+            // Poetry gets a virtualenv of its own, as its documentation asks,
+            // so its dependencies never mix with the app's.
+            let tool = ctx.step(POETRY_STEP);
+            tool.add_variable("PIP_CACHE_DIR", "/cache/pip");
+            tool.add_variable("PIP_DISABLE_PIP_VERSION_CHECK", "1");
+            tool.add_cache(pip_cache.clone());
+            tool.add_command(Command::shell(format!("python -m venv {POETRY_VENV}")));
+            tool.add_command(Command::shell(format!(
+                "{POETRY_VENV}/bin/pip install poetry"
+            )));
+            tool.add_command(Command::shell(format!("ln -sf {POETRY} {POETRY_LINK}")));
+        }
+
         let step = ctx.step(steps::INSTALL);
+        if installer == Installer::Poetry {
+            if let Some(base) = step.inputs.first_mut() {
+                *base = Layer::step(POETRY_STEP);
+            }
+        }
         step.add_input(Layer::local().including(manifests));
         step.add_variable("PIP_CACHE_DIR", "/cache/pip");
         step.add_variable("PIP_DISABLE_PIP_VERSION_CHECK", "1");
@@ -610,7 +635,7 @@ fn python_version(app: &App, pyproject: &str) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{plan_for, write_app};
+    use crate::test_support::{plan_for, plan_with_env, write_app};
 
     #[test]
     fn django_sqlite_preserves_nested_paths_and_ignores_unrelated_urls() {
@@ -804,24 +829,97 @@ mod tests {
         assert!(mise_toml.contains("python = "), "{mise_toml}");
         assert!(!mise_toml.contains("poetry"), "{mise_toml}");
 
-        let install: Vec<String> = analysis
+        let tool = analysis
             .plan
-            .step(steps::INSTALL)
-            .expect("Python must have an install step")
+            .step(POETRY_STEP)
+            .expect("Poetry must have a step of its own");
+        let tool_commands: Vec<String> = tool
             .commands
             .iter()
             .map(|command| command.display_name())
             .collect();
         let position = |needle: &str| {
-            install
+            tool_commands
                 .iter()
                 .position(|command| command.contains(needle))
-                .unwrap_or_else(|| panic!("no `{needle}` in {install:?}"))
+                .unwrap_or_else(|| panic!("no `{needle}` in {tool_commands:?}"))
         };
-        let venv = position("python -m venv /opt/poetry");
-        let pip = position("/opt/poetry/bin/pip install poetry");
-        let poetry = position("/opt/poetry/bin/poetry install --no-root --only main");
-        assert!(venv < pip && pip < poetry, "{install:?}");
+        assert!(
+            position("python -m venv /opt/poetry") < position("/opt/poetry/bin/pip install poetry"),
+            "{tool_commands:?}"
+        );
+        assert!(
+            position("ln -sf /opt/poetry/bin/poetry /usr/local/bin/poetry")
+                > position("pip install poetry"),
+            "`poetry` must be runnable by name: {tool_commands:?}"
+        );
+        assert!(
+            !tool
+                .commands
+                .iter()
+                .any(|command| matches!(command, Command::Path(_))),
+            "Poetry's own python and pip must stay off PATH: {tool_commands:?}"
+        );
+
+        let install = analysis
+            .plan
+            .step(steps::INSTALL)
+            .expect("Python must have an install step");
+        assert_eq!(
+            install.inputs.first(),
+            Some(&Layer::step(POETRY_STEP)),
+            "the install step must start from the Poetry step"
+        );
+        assert!(
+            install.commands.iter().any(|command| command
+                .display_name()
+                .contains("poetry install --no-root --only main")),
+            "{:?}",
+            install.commands
+        );
+    }
+
+    /// Replacing the install commands must not remove Poetry: an override
+    /// that runs `poetry` by name still finds it.
+    #[test]
+    fn an_install_override_keeps_poetry() {
+        let (_dir, app) = write_app(&[
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"api\"\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\n",
+            ),
+            ("main.py", "print('hi')"),
+        ]);
+        let analysis = plan_with_env(
+            &app,
+            &[(
+                "AUTOPACK_INSTALL_CMD",
+                "poetry install --no-root --with worker",
+            )],
+        )
+        .expect("analysis should succeed");
+
+        let install = analysis
+            .plan
+            .step(steps::INSTALL)
+            .expect("Python must have an install step");
+        assert_eq!(
+            install
+                .commands
+                .iter()
+                .map(|command| command.display_name())
+                .collect::<Vec<_>>(),
+            vec!["poetry install --no-root --with worker".to_string()]
+        );
+        assert_eq!(install.inputs.first(), Some(&Layer::step(POETRY_STEP)));
+        let tool = analysis
+            .plan
+            .step(POETRY_STEP)
+            .expect("the Poetry step survives the override");
+        assert!(tool
+            .commands
+            .iter()
+            .any(|command| command.display_name().contains("pip install poetry")));
     }
 
     #[test]
