@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Build Poetry projects, Rust crates that link OpenSSL, and the lunatic runtime (#56)
+- Build Poetry projects, Rust crates that link OpenSSL, and the lunatic runtime ([#56](https://github.com/gotempsh/autopack/issues/56))
+- **deps:** Update serde_json to 1.0.157+ for RUSTSEC-2026-0649/0650/0659
 
 ## [0.1.6] - 2026-10-30
 
