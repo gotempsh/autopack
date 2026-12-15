@@ -879,6 +879,36 @@ mod tests {
         );
     }
 
+    /// A builder that reaches only a package mirror can point Poetry's own
+    /// setup at it, as a variable on the `poetry` step or as a build secret.
+    #[test]
+    fn poetry_setup_takes_a_package_mirror() {
+        let (_dir, app) = write_app(&[
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"api\"\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\n",
+            ),
+            ("main.py", "print('hi')"),
+            (
+                "autopack.json",
+                r#"{"steps":{"poetry":{"variables":{"PIP_INDEX_URL":"https://mirror.example.com/simple"}}}}"#,
+            ),
+        ]);
+        let analysis = plan_for(&app);
+        let tool = analysis
+            .plan
+            .step(POETRY_STEP)
+            .expect("Poetry must have a step of its own");
+        assert_eq!(
+            tool.variables.get("PIP_INDEX_URL").map(String::as_str),
+            Some("https://mirror.example.com/simple")
+        );
+        assert!(
+            tool.uses_all_secrets(),
+            "a mirror passed as a build secret must reach Poetry's pip"
+        );
+    }
+
     /// Replacing the install commands must not remove Poetry: an override
     /// that runs `poetry` by name still finds it.
     #[test]

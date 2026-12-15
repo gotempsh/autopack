@@ -372,6 +372,12 @@ a changed value re-runs the build but not the install. A step's `buildArgs`
 moves or removes them. A build argument a `RUN` reads is recorded in that
 stage's image history, so never pass a credential this way; use a secret.
 
+A Poetry project installs Poetry in a step of its own, `poetry`, before the
+install step, so replacing the install commands keeps it. A builder that can
+reach only a package mirror points that step at it too: pass `PIP_INDEX_URL`
+as a secret (the step reads every secret), or set it in
+`"steps": { "poetry": { "variables": { "PIP_INDEX_URL": "..." } } }`.
+
 `buildArgs` in `autopack.json` only *declares* names. The CLI forwards a value
 only for names you grant with `--build-arg`, and warns about any other name the
 configuration requests, so a repository cannot read a host variable just by
