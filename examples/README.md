@@ -20,6 +20,7 @@ bundler run".
 | `deno-api` | `deno` | 3000 | `deno task start` |
 | `python-flask` | `python` | 8000 | pip + venv, gunicorn added automatically |
 | `python-native` | `python` | 8000 | `psycopg2` — proves `libpq5` reaches the runtime image |
+| `python-poetry` | `python` | 8000 | Poetry project; Poetry is a build tool only, absent from the runtime image |
 | `ruby-rack` | `ruby` | 3000 | bundler on the official Ruby image |
 | `rails-app` | `ruby` | 3000 | Rails 7.1 API-only, boots in `RAILS_ENV=production` |
 | `php-app` | `php` | 3000 | FrankenPHP, no Composer manifest |
@@ -31,6 +32,7 @@ bundler run".
 | `gleam-cli` | `gleam` | — | CLI: prints and exits 0 |
 | `go-api` | `go` | 3000 | static binary, no toolchain in the runtime image |
 | `rust-api` | `rust` | 3000 | static binary, no toolchain in the runtime image |
+| `rust-openssl` | `rust` | 3000 | links the system OpenSSL — proves `libssl-dev` builds it and `libssl3` reaches the runtime image |
 | `haskell-api` | `haskell` | 3000 | Cabal build, binary-only runtime image |
 | `cpp-cmake` | `cpp` | 3000 | CMake build |
 | `procfile-app` | `procfile` | 3000 | no build; `deployAptPackages` in `autopack.json` |

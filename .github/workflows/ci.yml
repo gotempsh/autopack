@@ -74,6 +74,7 @@ jobs:
           - { example: deno-api }
           - { example: python-flask }
           - { example: python-native }
+          - { example: python-poetry }
           - { example: ruby-rack }
           - { example: ruby-native }
           - { example: rails-app }
@@ -89,6 +90,7 @@ jobs:
           - { example: gleam-cli }
           - { example: go-api }
           - { example: rust-api }
+          - { example: rust-openssl }
           - { example: lunatic-app }
           - { example: haskell-api }
           - { example: swift-server }
