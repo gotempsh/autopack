@@ -98,12 +98,15 @@ jobs:
             runner: ubuntu-24.04-arm
           # Both macOS targets build on Apple silicon: the macos-13 Intel
           # image is retired, and its label simply never gets a runner —
-          # the job queues forever rather than failing. Apple's SDK is
-          # multi-arch, so cross-compiling the Intel binary here is free.
+          # the job queues forever rather than failing. macos-14 is retired
+          # too: GitHub now cancels its jobs before any step runs ("The
+          # configuration 'macos-14-arm64-us-default' is not supported").
+          # Apple's SDK is multi-arch, so cross-compiling the Intel binary
+          # here is free.
           - target: x86_64-apple-darwin
-            runner: macos-14
+            runner: macos-15
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-15
     steps:
       - uses: actions/checkout@v4
 
